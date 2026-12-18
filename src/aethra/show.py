@@ -124,6 +124,12 @@ class StateStore:
         except OSError:
             pass
 
+    def clear(self) -> None:
+        try:
+            self.path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
 
 class ShowController:
     def __init__(
@@ -268,6 +274,12 @@ class ShowController:
             if isinstance(sel, int) and 0 <= sel <= len(self.cues):
                 self.selected = sel
             self.blackout = bool(state.get("blackout", False))
+            # Say it: a restored blackout is a black stage with nothing wrong.
+            restored = f"continuing after a restart: next {self._cue_text(self.selected_cue)}"
+            if self.blackout:
+                self.log.warn("state_restored", restored + "; BLACKOUT IS ON (the blackout key turns it off)", blackout=True)
+            else:
+                self.log.info("state_restored", restored, blackout=False)
         continuing = self._continue_live(state, infos)
 
         # 2. Only now the backdrop appears, at its place below a deck that is
@@ -1346,7 +1358,9 @@ class ShowController:
 
     # ------------------------------------------------------------------ shutdown
 
-    async def shutdown(self, quit_decks: bool = True) -> None:
+    async def shutdown(self, quit_decks: bool = True, forget: bool = False) -> None:
+        """Stop. ``forget``: the operator ended the show, so the next start is a
+        new show (first cue, no blackout), not the continuation a crash gets."""
         self.stopping = True
         self._cancel_transition()
         if self.pending is not None and self.pending.task is not None:
@@ -1360,7 +1374,10 @@ class ShowController:
                 futures = [live.deck.ipc.request(["get_property", p], 1.0) for p in STAT_PROPS]
                 await self._log_cue_stats(live, futures)
             self.live = None
-            self._save_state()
+            if forget and self.state_store is not None:
+                self.state_store.clear()
+            else:
+                self._save_state()
             await asyncio.gather(*(deck.quit() for deck in self.decks.values()), return_exceptions=True)
             try:
                 await self.stage.quit()

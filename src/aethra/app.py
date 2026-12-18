@@ -273,7 +273,7 @@ async def run_show(cfg: Config, opts: RunOptions) -> int:
             await midi.stop()
         if osc_transport is not None:
             osc_transport.close()
-        await controller.shutdown(quit_decks=not detach)
+        await controller.shutdown(quit_decks=not detach, forget=exit_code == EXIT_OK and not detach)
         status_file.unlink(missing_ok=True)
         log.info("stopped", "video players left running" if detach else "bye")
         log.close()

@@ -92,6 +92,7 @@ The intro and outro can also be called at any time through command notes, OSC
 | A video player crashed (`DOWN`) | Nothing: the filler covered it and the song is rejoined automatically. |
 | The whole picture went black for a second | The compositor was restarted (logged as `compositor_down`); the filler comes back and a running song rejoins by itself. |
 | The show does not start: `mpv does not start` | The video player itself cannot be loaded; the message (console, log and control panel) says why. On a computer whose graphics driver has no Vulkan support the missing file is `vulkan-1.dll`: the installer puts it into `mpv\`, a hand-made bundle needs it copied next to `mpv.exe`. `Aethra.cmd selftest` shows the same check as *mpv starts*. |
+| The stage stays black after a start, nothing looks wrong | Look at the status line: `BLACKOUT` means the blackout is on (restored after a crash during a blackout; logged as `state_restored`). `B` turns it off. |
 | The console window was closed | The picture keeps running (the players are left alone on purpose). Start the Aethra shortcut again: it takes over the running song. |
 
 ## After the show

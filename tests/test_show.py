@@ -804,3 +804,45 @@ def test_restart_keeps_the_intro(make_config, tmp_path):
 
     run(first_run())
     run(second_run())
+
+
+def test_stopping_on_purpose_forgets_the_state(make_config, tmp_path):
+    """A blackout (or the list position) of the last show must not come back in the next one."""
+    store = StateStore(tmp_path / "state.json")
+
+    async def first_show():
+        ctl, decks = build(make_config, state_store=store)
+        await started(ctl, decks)
+        ctl.command("next", "test")
+        ctl.set_blackout(True, "test")
+        assert store.load()["blackout"] is True
+        await ctl.shutdown(forget=True)
+        assert store.load() is None
+
+    async def second_show():
+        ctl, decks = build(make_config, state_store=store)
+        await started(ctl, decks)
+        assert ctl.blackout is False and ctl.selected == 0
+        await ctl.shutdown()
+
+    run(first_show())
+    run(second_show())
+
+
+def test_crash_during_blackout_restores_it(make_config, tmp_path):
+    store = StateStore(tmp_path / "state.json")
+
+    async def first_run():
+        ctl, decks = build(make_config, state_store=store)
+        await started(ctl, decks)
+        ctl.set_blackout(True, "test")
+        await ctl.shutdown(quit_decks=False)  # controller "crashes"
+
+    async def second_run():
+        ctl, decks = build(make_config, state_store=store)
+        await started(ctl, decks)
+        assert ctl.blackout is True
+        await ctl.shutdown()
+
+    run(first_run())
+    run(second_run())

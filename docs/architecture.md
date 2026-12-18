@@ -238,6 +238,13 @@ the controller dies; on start it first tries to reconnect to
 `\\.\pipe\aethra-main-compositor` and `\\.\pipe\aethra-main-F|A|B`.
 `aethra run --fresh` ignores both and starts clean.
 
+The state is for restarts the operator did not ask for (a crash, a closed
+console window). Stopping the show on purpose (the quit key twice, *Stop the
+show* in the control panel) deletes the state file: the next start is a new
+show with the first cue selected and no blackout. A start that does continue
+from a state file logs `state_restored`, with a warning when it restores a
+blackout. The file is ignored when it is more than six hours old.
+
 ## Why separate processes
 
 The architecture decision (see the project brief) is mpv controlled over IPC.
