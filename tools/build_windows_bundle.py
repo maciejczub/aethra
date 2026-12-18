@@ -85,6 +85,17 @@ MPV_ARCHIVES = {
             "394490ed6354c2294b87c63dfa3663b23524b5551aace9cbe35c4085682b14fa"),
 }
 
+# The Vulkan loader. mpv.exe and libmpv-2.dll import vulkan-1.dll, which is not
+# part of Windows: graphics drivers install it, and older ones (for example
+# Intel HD Graphics 4xxx) do not. Without it neither mpv nor libmpv loads at
+# all, so the loader is shipped next to them (it works without any Vulkan
+# driver; Aethra renders with Direct3D 11 / OpenGL).
+VULKAN_RT_VERSION = "1.4.370.0"
+VULKAN_RT = (
+    f"https://sdk.lunarg.com/sdk/download/{VULKAN_RT_VERSION}/windows/VulkanRT-X64-{VULKAN_RT_VERSION}-Components.zip",
+    "c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f",
+)
+
 THIRD_PARTY = """Aethra is MIT-licensed (LICENSE.txt). This package also contains:
 
 * Python {python} (embeddable distribution) - PSF License Agreement.
@@ -97,6 +108,9 @@ THIRD_PARTY = """Aethra is MIT-licensed (LICENSE.txt). This package also contain
   build's documentation). Sources: https://github.com/mpv-player/mpv,
   https://github.com/shinchiro/mpv-winbuild-cmake (build scripts and the
   versions of every library), https://ffmpeg.org/
+* Vulkan loader {vulkan} (mpv/vulkan-1.dll, from the Vulkan Runtime by LunarG) -
+  Apache License 2.0 and MIT (see mpv/VulkanRT-License.txt).
+  https://github.com/KhronosGroup/Vulkan-Loader, https://vulkan.lunarg.com/
 """
 
 
@@ -113,7 +127,9 @@ def download(url: str, dest: Path, expected: str | None) -> Path:
         print(f"downloading {url}")
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_suffix(dest.suffix + ".part")
-        with urllib.request.urlopen(url, timeout=60) as response, open(tmp, "wb") as out:
+        # Some download servers refuse urllib's default User-Agent.
+        request = urllib.request.Request(url, headers={"User-Agent": "aethra-build/1.0"})
+        with urllib.request.urlopen(request, timeout=60) as response, open(tmp, "wb") as out:
             shutil.copyfileobj(response, out)
         tmp.replace(dest)
     if expected is not None:
@@ -261,6 +277,15 @@ def build(args: argparse.Namespace) -> Path:
     else:
         print("note: no --libmpv: the show will run with the window engine (no cross-fades)")
 
+    # 4c. The Vulkan loader mpv.exe and libmpv-2.dll import
+    if arch == "amd64" and (mpv_dir / "mpv.exe").is_file() and not (mpv_dir / "vulkan-1.dll").is_file():
+        url, digest = VULKAN_RT
+        runtime = download(url, cache / url.rsplit("/", 1)[1], digest)
+        with zipfile.ZipFile(runtime) as z:
+            top = f"VulkanRT-X64-{VULKAN_RT_VERSION}-Components"
+            (mpv_dir / "vulkan-1.dll").write_bytes(z.read(f"{top}/x64/vulkan-1.dll"))
+            (mpv_dir / "VulkanRT-License.txt").write_bytes(z.read(f"{top}/VulkanRT-License.txt"))
+
     # 5. Scripts, config, docs
     write_crlf(out / "Aethra.cmd", (ROOT / "scripts" / "windows" / "Aethra.cmd").read_text())
     scripts = out / "scripts"
@@ -287,7 +312,7 @@ def build(args: argparse.Namespace) -> Path:
     match = re.search(r'__version__ = "([^"]+)"', (ROOT / "src" / "aethra" / "__init__.py").read_text())
     version = match.group(1) if match else "unknown"
     (out / "VERSION.txt").write_text(f"Aethra {version}\nPython {PYTHON_VERSION} ({arch})\n")
-    write_crlf(out / "THIRD-PARTY.txt", THIRD_PARTY.format(python=PYTHON_VERSION, mpv_build=MPV_BUILD if args.download_mpv else "(as supplied)"))
+    write_crlf(out / "THIRD-PARTY.txt", THIRD_PARTY.format(python=PYTHON_VERSION, vulkan=VULKAN_RT_VERSION, mpv_build=MPV_BUILD if args.download_mpv else "(as supplied)"))
 
     if args.zip:
         archive = out.parent / f"Aethra-{version}-win-{arch}.zip"

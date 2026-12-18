@@ -50,3 +50,6 @@ venv/
 # Local instructions for coding assistants (not part of the project)
 CLAUDE.md
 CLAUDE.local.md
+
+# Logs brought back from real machines for analysis
+/field-logs/

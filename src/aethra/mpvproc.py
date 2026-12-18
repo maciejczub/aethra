@@ -45,6 +45,41 @@ def _run(args: list[str], timeout: float = 15.0) -> str | None:
     return result.stdout
 
 
+# How Windows reports a program that could not even be loaded.
+_START_FAILURES = {
+    0xC0000135: "a DLL it needs is missing (on a computer whose graphics driver has no Vulkan support this is "
+                "vulkan-1.dll: put it next to mpv.exe, or reinstall Aethra, which ships it)",
+    0xC0000139: "a DLL it needs is too old (a function is missing from it)",
+    0xC000007B: "a DLL next to it is damaged or built for another processor type",
+    0xC000001D: "this processor lacks instructions the build needs (use a plain x86-64 build of mpv, not a v3 one)",
+}
+
+
+@lru_cache(maxsize=8)
+def mpv_start_problem(mpv: str) -> str | None:
+    """Why this mpv cannot be started at all, or None if it runs.
+
+    A player that does not load (missing DLL, wrong build) would otherwise show
+    up only as decks that never come up: a black stage and no clear reason.
+    """
+    kwargs: dict = {"capture_output": True, "text": True, "timeout": 15.0, "errors": "replace"}
+    if IS_WINDOWS:
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        result = subprocess.run([mpv, "--no-config", "--version"], **kwargs)
+    except subprocess.TimeoutExpired:
+        return "it did not answer within 15 seconds"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"it cannot be started ({exc})"
+    if result.stdout.strip():
+        return None
+    code = result.returncode & 0xFFFFFFFF
+    reason = _START_FAILURES.get(code)
+    if reason is not None:
+        return f"{reason} (exit code 0x{code:08X})"
+    return f"it exits at once without printing its version (exit code {result.returncode})"
+
+
 @lru_cache(maxsize=8)
 def mpv_version(mpv: str) -> str | None:
     out = _run([mpv, "--no-config", "--version"])

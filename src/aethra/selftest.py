@@ -21,7 +21,7 @@ from pathlib import Path
 from aethra.clock import now, sleep_until
 from aethra.config import Config, parse_config
 from aethra.ipc import MpvError, MpvIpc
-from aethra.mpvproc import MpvProcess, build_deck_args, mpv_version, supported_options
+from aethra.mpvproc import MpvProcess, build_deck_args, mpv_start_problem, mpv_version, supported_options
 from aethra.platform import IS_WINDOWS, ProcessSetup, ipc_address
 
 
@@ -265,6 +265,10 @@ async def run_selftest(cfg: Config | None, mpv: str, show_window: bool) -> list[
     checks.append(_midi_check(cfg))
     checks.append(_hotkey_check())
     checks.append(await _timer_accuracy())
+    problem = mpv_start_problem(mpv)
+    if problem is not None:
+        checks.append(Check("mpv starts", "FAIL", f"{problem} ({mpv})"))
+        return checks
     if show_window and cfg.stage.screen is None and IS_WINDOWS:
         from aethra.stage import choose_monitor, list_monitors
 

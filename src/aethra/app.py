@@ -20,7 +20,7 @@ from aethra.deck import Deck, DeckContext, keybinds_for
 from aethra.eventlog import Console, EventLog
 from aethra.keyboard import ConsoleKeys, GlobalHotkeys
 from aethra.midi import MidiInput
-from aethra.mpvproc import mpv_version, resolve_mpv, supported_options
+from aethra.mpvproc import mpv_start_problem, mpv_version, resolve_mpv, supported_options
 from aethra.mtc import MtcDecoder
 from aethra.osc import start_osc_server
 from aethra.picture import CompositorPicture, Picture
@@ -95,6 +95,17 @@ async def run_show(cfg: Config, opts: RunOptions) -> int:
     if mpv is None:
         log.error("mpv_missing", f"mpv not found at {cfg.mpv.path!r}; set mpv.path in the config")
         log.close()
+        return EXIT_CONFIG
+    problem = mpv_start_problem(mpv)
+    if problem is not None:
+        # Without a working player there is nothing to show: say so now rather
+        # than leave the operator in front of a black stage.
+        message = f"mpv does not start: {problem}. Player: {mpv}"
+        log.error("mpv_broken", message)
+        _write_status(runtime_dir() / f"{opts.instance}-status.json",
+                      {"mode": "failed to start", "error": message, "show": cfg.name, "config": str(cfg.path)})
+        log.close()
+        console.close()
         return EXIT_CONFIG
     log.info("mpv", f"{mpv_version(mpv) or 'mpv (unknown version)'} at {mpv}")
     supported = supported_options(mpv)

@@ -388,6 +388,8 @@ class Panel:
     def start_show(self, test_mode: bool, fresh: bool) -> dict[str, Any]:
         if self.show_status().get("running"):
             return {"error": "the show is already running"}
+        # Forget the error of an earlier start that failed.
+        (runtime_dir() / f"{self.instance}-status.json").unlink(missing_ok=True)
         extra = (["--test-mode"] if test_mode else []) + (["--fresh"] if fresh else [])
         launcher = install_root() / "Aethra.cmd"
         if IS_WINDOWS and launcher.is_file():

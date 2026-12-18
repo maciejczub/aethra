@@ -451,6 +451,7 @@ function pageLive() {
   wrap.append(h("p", { class: "lead" }, running
     ? `Running: ${st.show} (${st.engine} engine). The operator console window shows the same status; keys and MIDI work as usual.`
     : "Start the show here or with the desktop shortcut. Save your changes first: the show reads the file when it starts."));
+  if (!running && st.error) wrap.append(h("p", { style: { color: "var(--bad)", fontWeight: "600" } }, "✖ The show could not start: " + st.error));
 
   const pct = live && live.duration ? Math.min(100, 100 * (live.position || 0) / live.duration) : 0;
   const onair = h("div", { class: "onair" },

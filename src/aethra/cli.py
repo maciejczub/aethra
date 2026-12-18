@@ -66,7 +66,7 @@ def _trigger_text(cue) -> str:  # type: ignore[no-untyped-def]
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    from aethra.mpvproc import mpv_version, resolve_mpv
+    from aethra.mpvproc import mpv_start_problem, mpv_version, resolve_mpv
     from aethra.stage import choose_monitor, list_monitors
 
     cfg = _load(args.config)
@@ -80,6 +80,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     if mpv is None:
         problems.append(f"mpv not found ({cfg.mpv.path})")
         print(f"mpv:    NOT FOUND ({cfg.mpv.path})")
+    elif (broken := mpv_start_problem(mpv)) is not None:
+        problems.append(f"mpv does not start: {broken}")
+        print(f"mpv:    DOES NOT START ({mpv}): {broken}")
     else:
         print(f"mpv:    {mpv_version(mpv) or '?'} ({mpv})")
 
