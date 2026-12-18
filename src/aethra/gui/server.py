@@ -283,6 +283,42 @@ class Panel:
                     files.append({"name": rel, "size": st.st_size, "mtime": st.st_mtime, "probe": probe})
         return {"folder": str(folder), "exists": folder.is_dir(), "files": files}
 
+    def base_dir(self, data: Any, base: str) -> Path | None:
+        """The folder a kind of path in the show file is relative to."""
+        if base == "media":
+            return self.media_dir(data)
+        if base == "show":
+            return self.config.parent
+        return None
+
+    def relative(self, data: Any, paths: list[str], base: str, program: bool = False) -> list[str]:
+        """Chosen files as they are written into the show file: relative to
+        their base folder when they are inside it, absolute otherwise."""
+        folder = self.base_dir(data, base)
+        out = []
+        for raw in paths:
+            path = Path(raw).expanduser().resolve()
+            text = str(path)
+            if folder is not None:
+                try:
+                    text = path.relative_to(folder.resolve()).as_posix()
+                except ValueError:
+                    pass
+                else:
+                    if program and "/" not in text:
+                        text = "./" + text  # a bare name would be looked up on PATH
+            out.append(text)
+        return out
+
+    def browse(self, data: Any, path: str | None, base: str, suffixes: Any, dirs_only: bool) -> dict[str, Any]:
+        start = Path(path).expanduser() if path else None
+        folder = self.base_dir(data, base) or install_root()
+        if start is None:
+            start = folder
+        elif not start.is_absolute():
+            start = folder / start
+        return _browse(start, suffixes, dirs_only)
+
     def probe(self, data: Any, names: list[str]) -> None:
         from aethra.mpvproc import resolve_mpv
 
@@ -590,6 +626,7 @@ class Panel:
             "blend_modes": [m for m in BLEND_MODES if m != "normal"],
             "windows_script": str(_windows_script() or ""),
             "test_clips": str(self.config.parent / "test-clips"),
+            "media_suffixes": sorted(MEDIA_SUFFIXES),
         }
 
 
@@ -745,7 +782,9 @@ class Handler(BaseHTTPRequestHandler):
             p.jobs.stop(str(body["id"]))
             return {"ok": True}
         if path == "/api/browse":
-            return _browse(Path(str(body.get("path") or install_root())), body.get("suffixes"))
+            return p.browse(data, body.get("path") or None, str(body.get("base") or ""), body.get("suffixes"), bool(body.get("dirs")))
+        if path == "/api/relative":
+            return {"paths": p.relative(data, [str(x) for x in body.get("paths") or []], str(body.get("base") or ""), bool(body.get("program")))}
         raise ValueError(f"unknown {path}")
 
 
@@ -756,21 +795,41 @@ def _script_example() -> str:
     return 'show:\n  name: "New show"\n  media_dir: media\nmidi:\n  enabled: false\ncues:\n  - {id: "01", file: 01.mp4}\n'
 
 
-def _browse(folder: Path, suffixes: Any) -> dict[str, Any]:
-    folder = folder.expanduser().resolve()
-    if folder.is_file():
+def _roots() -> list[str]:
+    """Where browsing can start: the drives on Windows, / elsewhere."""
+    if not IS_WINDOWS:
+        return ["/"]
+    try:
+        return list(os.listdrives())
+    except (AttributeError, OSError):
+        return [f"{c}:\\" for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if os.path.exists(f"{c}:\\")]
+
+
+def _browse(folder: Path, suffixes: Any, dirs_only: bool = False) -> dict[str, Any]:
+    folder = folder.expanduser()
+    if not folder.is_absolute():
+        folder = Path.cwd() / folder
+    # A file: its folder. A path that does not exist (yet): the nearest folder that does.
+    while not folder.is_dir() and folder.parent != folder:
         folder = folder.parent
+    folder = folder.resolve()
     wanted = {str(s).lower() for s in suffixes} if suffixes else None
-    entries = []
+    result: dict[str, Any] = {"path": str(folder), "parent": str(folder.parent), "roots": _roots(), "entries": []}
     try:
         for item in sorted(folder.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
             if item.name.startswith("."):
                 continue
-            if item.is_dir() or wanted is None or item.suffix.lower() in wanted:
-                entries.append({"name": item.name, "dir": item.is_dir(), "path": str(item)})
+            try:
+                is_dir = item.is_dir()
+                if is_dir:
+                    result["entries"].append({"name": item.name, "dir": True, "path": str(item)})
+                elif not dirs_only and (wanted is None or item.suffix.lower() in wanted):
+                    result["entries"].append({"name": item.name, "dir": False, "path": str(item), "size": item.stat().st_size})
+            except OSError:
+                continue  # e.g. a system file that cannot be read
     except OSError as exc:
-        return {"path": str(folder), "parent": str(folder.parent), "entries": [], "error": str(exc)}
-    return {"path": str(folder), "parent": str(folder.parent), "entries": entries}
+        result["error"] = str(exc)
+    return result
 
 
 # --------------------------------------------------------------------------- start

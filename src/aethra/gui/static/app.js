@@ -118,7 +118,7 @@ const TRANSITIONS = () => S.meta.transition_types || ["cut", "fade", "fadeblack"
 const SECTIONS = {
   show: { title: "Show", fields: [
     { k: "name", t: "text", label: "Name", help: "Shown in the console and logs." },
-    { k: "media_dir", t: "text", label: "Media folder", def: ".", help: "Folder with the clips, relative to the show file." },
+    { k: "media_dir", t: "text", label: "Media folder", def: ".", pick: { dirs: true, base: "show", title: "Choose the media folder", after: () => refreshMedia() }, help: "Folder with the clips, relative to the show file." },
   ] },
   stage: { title: "Stage output", fields: [
     { k: "engine", t: "select", opts: ENGINES, def: "compositor", label: "Display engine", help: "compositor: one window, all transitions on the GPU. windows: one mpv window per deck, transitions dip through black." },
@@ -129,8 +129,8 @@ const SECTIONS = {
     { k: "fps", t: "float", def: 25, min: 1, max: 240, label: "Frame rate", help: "Master frame rate of the clips." },
   ] },
   mpv: { title: "Players (mpv)", fields: [
-    { k: "path", t: "text", def: "mpv", label: "mpv executable", help: "mpv/mpv.exe in the bundle." },
-    { k: "libmpv", t: "text", nullable: true, label: "libmpv", help: "Compositor engine. Default: libmpv-2.dll next to mpv.exe." },
+    { k: "path", t: "text", def: "mpv", label: "mpv executable", pick: { base: "show", program: true, suffixes: [".exe", ""], title: "Choose mpv.exe" }, help: "mpv/mpv.exe in the bundle." },
+    { k: "libmpv", t: "text", nullable: true, label: "libmpv", pick: { base: "show", program: true, suffixes: [".dll", ".so", ".dylib"], title: "Choose the libmpv library" }, help: "Compositor engine. Default: libmpv-2.dll next to mpv.exe." },
     { k: "hwdec", t: "select", opts: ["auto-safe", "auto", "auto-copy", "d3d11va", "d3d11va-copy", "dxva2", "dxva2-copy", "nvdec", "nvdec-copy", "no"], def: "auto-safe", label: "Hardware decoding", help: "Choose with the codec benchmark." },
     { k: "vo", t: "select", opts: ["", "gpu-next", "gpu", "direct3d"], nullable: true, label: "Video output", help: "Window engine only; empty = mpv's default." },
     { k: "priority", t: "select", opts: ["normal", "above_normal", "high"], def: "above_normal", label: "Process priority" },
@@ -182,7 +182,7 @@ const SECTIONS = {
     { k: "stage_window", t: "bool", def: true, label: "Keys in the stage window" },
   ] },
   logging: { title: "Logging", fields: [
-    { k: "dir", t: "text", def: "logs", label: "Log folder" },
+    { k: "dir", t: "text", def: "logs", label: "Log folder", pick: { dirs: true, base: "show", title: "Choose the log folder" } },
     { k: "mpv_logs", t: "bool", def: true, label: "Player logs" },
     { k: "status_interval", t: "float", def: 1, label: "Status refresh (s)" },
   ] },
@@ -263,13 +263,33 @@ function fieldControl(f, value, onChange) {
     case "mediafile": {
       input = h("input", { type: "text", value: value || "", list: "media-files", placeholder: "—" });
       input.oninput = () => emit(input.value || (f.nullable ? undefined : ""));
-      return h("span", { class: "row", style: { flex: 1 } }, input, mediaDatalist());
+      return h("span", { class: "row picker", style: { flex: 1 } }, input,
+        pickButton(input, { base: "media", suffixes: S.meta.media_suffixes, title: "Choose a clip or picture", after: f.after }), mediaDatalist());
     }
     default:
       input = h("input", { type: "text", value: value == null ? "" : value, placeholder: def !== undefined ? String(def) : "" });
       input.oninput = () => emit(input.value === "" ? undefined : input.value);
-      return input;
+      return f.pick ? h("span", { class: "row picker", style: { flex: 1 } }, input, pickButton(input, f.pick)) : input;
   }
+}
+
+// A button that fills a text field from the file dialog. The dialog opens in
+// the folder of the field's current value (or the folder such paths are
+// relative to); the result is written the way the show file wants it.
+function pickButton(input, pick) {
+  return h("button", { class: "ghost pick", title: pick.dirs ? "Choose a folder…" : "Choose a file…", onclick: () => browse({
+    title: pick.title, suffixes: pick.suffixes, dirs: pick.dirs, base: pick.base, start: input.value || null,
+    onPick: async (path) => {
+      const [value] = await configPaths([path], pick.base, pick.program);
+      input.value = value;
+      input.dispatchEvent(new Event("input"));
+      if (pick.after) pick.after(value);
+    } }) }, "📂");
+}
+
+async function configPaths(paths, base, program = false) {
+  if (!base) return paths;
+  return (await api.post("/api/relative", { data: S.data, paths, base, program })).paths;
 }
 
 function mediaDatalist() {
@@ -561,7 +581,8 @@ function pagePlaylist() {
       h("td", { class: "muted" }, i + 1),
       h("td", { style: { width: "80px" } }, text("id")),
       h("td", {}, text("title", "title")),
-      h("td", { style: { minWidth: "200px" } }, fileIn,
+      h("td", { style: { minWidth: "230px" } }, h("span", { class: "row picker", style: { flexWrap: "nowrap" } }, fileIn,
+          pickButton(fileIn, { base: "media", suffixes: videoSuffixes(), title: `Choose the clip of ${c.id}`, after: () => render() })),
         probe ? h("div", { class: "tiny muted" }, probe.pending ? "probing…" : probe.ok ? `${fmtTime(probe.duration)} · ${probe.width}×${probe.height} · ${probe.fps || "?"} fps · ${probe.codec || ""}` : h("span", { style: { color: "var(--bad)" } }, (probe.problems || []).join("; "))) : null),
       h("td", { style: { width: "120px" } }, h("div", { class: "row", style: { flexWrap: "nowrap" } }, noteIn, noteLbl,
         h("button", { class: "ghost", title: "Learn: play the note now", onclick: () => learn(c) }, "🎹"))),
@@ -590,6 +611,7 @@ function pagePlaylist() {
     h("div", { class: "row" }, h("h1", {}, "Playlist"), h("span", { class: "spacer" }),
       h("span", { class: "muted" }, `${cues.length} songs · ${fmtTime(total)} of video`),
       h("button", { onclick: () => { probeAll(); toast("Reading clip lengths…"); } }, "Read clip lengths"),
+      h("button", { title: "Choose several clips at once: one song per file, in name order", onclick: addCuesFromFiles }, "📂 Add files…"),
       h("button", { class: "primary", onclick: () => { cues.push({ id: nextId(cues), file: "" }); changed(true); } }, "+ Add song")),
     h("p", { class: "lead" }, "One row per song, in set order (GO and next/previous follow it). Drag rows to reorder. MIDI note numbers use C4 = 60 (REAPER's default)."),
     h("div", { class: "card wide", style: { overflowX: "auto" } },
@@ -597,6 +619,49 @@ function pagePlaylist() {
       mediaDatalist()),
     unused.length ? h("div", { class: "card wide", style: { marginTop: "16px" } }, h("h2", {}, "Clips in the media folder not in the playlist"),
       h("div", { class: "row" }, unused.map((f) => h("button", { onclick: () => { cues.push({ id: nextId(cues), title: f.name.replace(/\.[^.]+$/, ""), file: f.name }); changed(true); } }, "+ " + f.name)))) : null);
+}
+
+const videoSuffixes = () => S.meta.media_suffixes.filter((x) => ![".png", ".jpg", ".jpeg", ".bmp", ".gif"].includes(x));
+
+// A song title guessed from a file name: "03_night-drive.mp4" -> "night-drive".
+function titleFromFile(name) {
+  const stem = name.split("/").pop().replace(/\.[^.]+$/, "");
+  return stem.replace(/^\d+\s*[-_. )]+\s*/, "").replace(/_/g, " ").trim() || stem;
+}
+
+// The next free trigger note: one above the highest in the playlist (36 = C2
+// for the first song), skipping the notes that are commands.
+function nextNote(cues) {
+  const taken = new Set(Object.values((S.data.midi || {}).command_notes || {}).map(Number));
+  const used = cues.map((c) => c.midi_note).filter((n) => Number.isInteger(n));
+  let n = used.length ? Math.max(...used) + 1 : 36;
+  while (taken.has(n)) n++;
+  return n <= 127 ? n : undefined;
+}
+
+function addCuesFromFiles() {
+  const cues = S.data.cues || (S.data.cues = []);
+  browse({ title: "Choose the clips of the songs", suffixes: videoSuffixes(), base: "media", multiple: true, pickLabel: "Add to the playlist",
+    onPick: async (paths) => {
+      const names = await configPaths(paths, "media");
+      const have = new Set(cues.map((c) => c.file));
+      let added = 0, outside = 0;
+      for (const name of names) {
+        if (have.has(name)) continue;
+        have.add(name);
+        const cue = { id: nextId(cues), title: titleFromFile(name), file: name };
+        const note = nextNote(cues);
+        if (note !== undefined) cue.midi_note = note;
+        cues.push(cue);
+        added++;
+        if (/^([A-Za-z]:|[\\/])/.test(name)) outside++;
+      }
+      changed(true);
+      refreshMedia();
+      const skipped = names.length - added;
+      toast(`${added} song${added === 1 ? "" : "s"} added` + (skipped ? `, ${skipped} already in the playlist` : "") + ". Check the titles and MIDI notes.", added ? "ok" : "");
+      if (outside) toast(`${outside} file${outside === 1 ? " is" : "s are"} outside the media folder and stored with the full path: the show breaks if they move.`, "bad");
+    } });
 }
 
 function nextId(cues) {
@@ -724,7 +789,9 @@ function pageBackgrounds() {
       h("p", { class: "muted" }, desc));
     if (on || !optional) {
       if (!S.data[key]) S.data[key] = {};
-      c.append(...BACKGROUND_FIELDS.map((f) => fieldRow(f, [key])));
+      // A file chosen from disk also sets what it is: a picture or a loop.
+      const picked = (name) => { S.data[key].mode = /\.(png|jpe?g|bmp|gif)$/i.test(name) ? "image" : "loop"; changed(true); };
+      c.append(...BACKGROUND_FIELDS.map((f) => fieldRow(f.k === "file" ? { ...f, after: picked } : f, [key])));
     }
     return c;
   };
@@ -815,6 +882,7 @@ function pageMedia() {
   return h("div", {}, h("div", { class: "row" }, h("h1", {}, "Media"), h("span", { class: "spacer" }),
       h("button", { onclick: refreshMedia }, "Refresh"), h("button", { class: "primary", onclick: probeAll }, "Read all clips")),
     h("p", { class: "lead" }, `Folder: ${S.media.folder || "?"}${S.media.exists === false ? " (does not exist)" : ""}. "Read all clips" opens the start and end of every file (like aethra verify --quick). For a full decode of every frame use Checks → Verify media.`),
+    h("div", { class: "cards", style: { marginBottom: "16px" } }, sectionCard("show")),
     h("div", { class: "card wide" }, h("table", {}, h("thead", {}, h("tr", {}, ["File", "Size", "Length", "Picture", "Codec", "Status", "Used"].map((x) => h("th", {}, x)))),
       h("tbody", {}, S.media.files.map((f) => {
         const p = f.probe || {};
@@ -919,13 +987,15 @@ function pageCodec() {
   const modes = { "auto-safe": true, no: true, "auto-copy": false, d3d11va: false, nvdec: false, dxva2: false };
   const modeBoxes = Object.entries(modes).map(([m, on]) => { const cb = h("input", { type: "checkbox", checked: on, "data-mode": m }); return h("label", { class: "row" }, cb, m); });
   const seconds = h("input", { type: "number", value: 30, min: 5, style: { width: "80px" } });
-  const addOther = h("button", { onclick: () => browse((p) => addFile(p, p), [".mp4", ".mov", ".mkv", ".avi"]) }, "Add files…");
+  const addOther = h("button", { onclick: () => browse({ title: "Choose clips to test", suffixes: [".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm", ".mxf"], start: S.meta.test_clips, multiple: true, pickLabel: "Add",
+    onPick: (paths) => paths.forEach((p) => addFile(p, p)) }) }, "Add files…");
   const bench = jobConsole("bench", "Run benchmark", () => {
     if (!chosen.size) { toast("Select at least one file", "bad"); return null; }
     return { files: [...chosen], seconds: Number(seconds.value), hwdec: modeBoxes.map((l) => l.querySelector("input")).filter((x) => x.checked).map((x) => x.dataset.mode) };
   }, { needsSave: true, height: "300px", duringShow: { block: "The show is running: the benchmark plays the files full screen on the stage screen. Stop the show first." } });
   const what = h("select", {}, ["codecs", "sync", "demo"].map((x) => h("option", {}, x)));
   const ffmpeg = h("input", { type: "text", placeholder: "ffmpeg on PATH" });
+  const ffmpegPick = pickButton(ffmpeg, { suffixes: [".exe", ""], title: "Choose ffmpeg" });
   const clipSecs = h("input", { type: "number", value: 60, style: { width: "80px" } });
   const make = jobConsole("make_clips", "Generate", () => ({ what: what.value, ffmpeg: ffmpeg.value || null, seconds: Number(clipSecs.value), out: what.value === "demo" ? "media" : "test-clips" }), { primary: false, height: "180px",
     duringShow: { warn: "Encoding test clips keeps the processor fully busy for minutes: the show will probably drop frames." } });
@@ -936,7 +1006,7 @@ function pageCodec() {
       h("div", { class: "card" }, h("h2", {}, "Decoders and length"), h("div", { class: "row" }, modeBoxes), h("div", { class: "row", style: { marginTop: "10px" } }, "seconds per run", seconds),
         h("p", { class: "muted" }, "Result: put the winner into Stage & players → Hardware decoding. With the compositor engine check the player logs too (docs/codec-selection.md).")),
       h("div", { class: "card wide" }, h("h2", {}, "Benchmark"), bench.el),
-      h("div", { class: "card wide" }, h("h2", {}, "Test clips (needs ffmpeg)"), h("div", { class: "row" }, "kind", what, "ffmpeg", ffmpeg, "seconds", clipSecs),
+      h("div", { class: "card wide" }, h("h2", {}, "Test clips (needs ffmpeg)"), h("div", { class: "row" }, "kind", what, "ffmpeg", h("span", { class: "row picker", style: { flexWrap: "nowrap" } }, ffmpeg, ffmpegPick), "seconds", clipSecs),
         h("p", { class: "muted" }, "codecs: H.264/HEVC/HAP/MJPEG candidates; sync: the latency/sync kit; demo: clips for the example show. Written to test-clips (demo: media)."), make.el)));
 }
 
@@ -1007,24 +1077,74 @@ function pageYaml() {
 
 // ---------------------------------------------------------------- file dialogs
 
-async function browse(onPick, suffixes, start) {
-  let path = start || S.meta.install_root;
+// The file dialog. opts: title, suffixes (shown files), dirs (choose a folder),
+// multiple (tick several files), base ("media" / "show": start there, and a
+// relative start is relative to it), start (path to open at), onPick(path or paths).
+function browse(opts) {
+  const chosen = new Map();  // path -> name, in the order of the list when picked
+  let current = null;
+  const pathIn = h("input", { type: "text", class: "mono", spellcheck: "false", title: "Type or paste a folder and press Enter" });
+  const roots = h("div", { class: "row roots" });
   const listBox = h("div", { class: "browser", style: { maxHeight: "50vh", overflow: "auto" } });
-  const title = h("div", { class: "mono muted", style: { margin: "6px 0" } });
-  const close = modal(h("div", {}, h("h2", {}, "Choose a file"), title, listBox, h("div", { class: "row", style: { marginTop: "10px" } }, h("span", { class: "spacer" }), h("button", { onclick: () => close() }, "Cancel"))));
-  const load = async (p) => {
-    const r = await api.post("/api/browse", { path: p, suffixes });
-    path = r.path; title.textContent = r.path;
-    listBox.innerHTML = "";
-    listBox.append(h("div", { class: "entry", onclick: () => load(r.parent) }, "⬆ .."));
-    for (const e of r.entries) listBox.append(h("div", { class: "entry", onclick: () => e.dir ? load(e.path) : (close(), onPick(e.path)) }, (e.dir ? "📁 " : "📄 ") + e.name));
+  const count = h("span", { class: "muted" });
+  const pickBtn = h("button", { class: "primary" }, opts.pickLabel || "Choose");
+  const allBtn = h("button", {}, "Select all");
+  const finish = (value) => { close(); opts.onPick(value); };
+  const update = () => {
+    if (opts.multiple) {
+      count.textContent = chosen.size ? `${chosen.size} selected` : "Tick the files (they may be in several folders)";
+      pickBtn.disabled = !chosen.size;
+    }
   };
-  load(path);
+  pickBtn.onclick = () => {
+    if (opts.dirs) return finish(current.path);
+    const byName = (a, b) => a[1].localeCompare(b[1], undefined, { numeric: true, sensitivity: "base" });
+    finish([...chosen.entries()].sort(byName).map(([path]) => path));
+  };
+  const load = async (path, relativeToBase) => {
+    const r = await api.post("/api/browse", { data: S.data, path, base: relativeToBase ? opts.base : "", suffixes: opts.suffixes, dirs: !!opts.dirs });
+    current = r;
+    pathIn.value = r.path;
+    pathIn.scrollLeft = pathIn.scrollWidth;  // a long path: show its end
+    roots.innerHTML = "";
+    if ((r.roots || []).length > 1) roots.append(...r.roots.map((d) => h("button", { class: "ghost", onclick: () => load(d) }, d)));
+    listBox.innerHTML = "";
+    if (r.error) listBox.append(h("div", { class: "entry", style: { color: "var(--bad)" } }, r.error));
+    if (r.parent !== r.path) listBox.append(h("div", { class: "entry", onclick: () => load(r.parent) }, "⬆ .."));
+    const files = r.entries.filter((e) => !e.dir);
+    for (const e of r.entries) {
+      if (e.dir) { listBox.append(h("div", { class: "entry", onclick: () => load(e.path) }, "📁 " + e.name)); continue; }
+      const size = h("span", { class: "muted tiny" }, fmtSize(e.size || 0));
+      if (!opts.multiple) { listBox.append(h("div", { class: "entry", onclick: () => finish(e.path) }, "📄 " + e.name, h("span", { class: "spacer" }), size)); continue; }
+      const cb = h("input", { type: "checkbox" });
+      cb.checked = chosen.has(e.path);
+      const row = h("label", { class: "entry" + (cb.checked ? " sel" : "") }, cb, e.name, h("span", { class: "spacer" }), size);
+      cb.onchange = () => { if (cb.checked) chosen.set(e.path, e.name); else chosen.delete(e.path); row.classList.toggle("sel", cb.checked); update(); };
+      listBox.append(row);
+    }
+    if (!r.entries.length && !r.error) listBox.append(h("div", { class: "entry muted" }, opts.dirs ? "(no folders inside)" : "(nothing to choose here)"));
+    allBtn.disabled = !files.length;
+    allBtn.onclick = () => {
+      const all = files.every((e) => chosen.has(e.path));
+      files.forEach((e) => all ? chosen.delete(e.path) : chosen.set(e.path, e.name));
+      load(r.path);
+    };
+    update();
+  };
+  pathIn.onkeydown = (e) => { if (e.key === "Enter") load(pathIn.value); };
+  const close = modal(h("div", {}, h("h2", {}, opts.title || (opts.dirs ? "Choose a folder" : opts.multiple ? "Choose files" : "Choose a file")),
+    pathIn, roots, listBox,
+    h("div", { class: "row", style: { marginTop: "10px" } },
+      opts.multiple ? allBtn : null, opts.multiple ? count : null, opts.dirs ? h("span", { class: "muted" }, "Open the folder, then choose it.") : null,
+      h("span", { class: "spacer" }), h("button", { onclick: () => close() }, "Cancel"),
+      opts.multiple ? pickBtn : null, opts.dirs ? Object.assign(pickBtn, { textContent: "Choose this folder" }) : null)));
+  // Start where the field points to; without a value, in the base folder.
+  load(opts.start || null, true);
 }
 
 function openDialog() {
   if (dirty() && !confirm("Discard unsaved changes?")) return;
-  browse(async (p) => loadConfig(await api.post("/api/open", { path: p })), [".yaml", ".yml", ".json"], S.path);
+  browse({ title: "Open a show file", suffixes: [".yaml", ".yml", ".json"], start: S.path, onPick: async (p) => loadConfig(await api.post("/api/open", { path: p })) });
 }
 
 // ---------------------------------------------------------------- show keys inside the panel

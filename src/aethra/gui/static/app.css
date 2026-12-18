@@ -133,6 +133,14 @@ td .tiny { font-size: 11px; }
 .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: min(720px, 92vw); max-height: 86vh; overflow: auto; box-shadow: var(--shadow); }
 .browser .entry { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .browser .entry:hover { background: rgba(255,255,255,.05); }
+.browser .entry { display: flex; align-items: center; gap: 8px; }
+.browser .entry.sel { background: rgba(123,79,230,.22); }
+.browser .entry input[type=checkbox] { flex: none; }
+.modal-box input.mono { width: 100%; margin: 6px 0; }
+.roots { gap: 4px; margin-bottom: 6px; }
+.picker { gap: 4px; }
+.picker input[type=text] { flex: 1; min-width: 0; }
+button.pick { flex: none; padding: 4px 8px; }
 .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
 .tabs button.active { background: rgba(123,79,230,.25); border-color: var(--accent); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

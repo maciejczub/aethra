@@ -36,6 +36,13 @@ song's transitions (click to override the global ones). `⋯` holds the OSC
 trigger, program change and MTC start. Drag rows to reorder; clips in the media
 folder that are not in the playlist can be added with one click.
 
+The 📂 button in the *File* field chooses the clip from disk, so that its name
+does not have to be typed. **Add files…** above the list fills the playlist in
+one go: tick the clips (also in several folders) and every file becomes a song,
+in name order (`2_…` before `10_…`), with a title taken from the file name and
+the next free MIDI note (from 36 = C2, skipping command notes). Files already
+in the playlist are left out. Check the titles and notes afterwards.
+
 ![Playlist](images/panel-playlist.png)
 
 ### Transitions
@@ -75,6 +82,8 @@ same layout as the pages above).
 
 The clips in the media folder: length, picture, codec, and whether they fit the
 stage (frame rate or size that differs is flagged); which ones the show uses.
+At the top: the name of the show and the media folder, which can be chosen from
+disk.
 
 ![Media](images/panel-media.png)
 
@@ -152,6 +161,13 @@ during the show.
   panel writes a tidy version of the file: comments are not kept, the
   previous version stays as `show.yaml.bak`.
 * The show reads the file when it starts: save first, then start.
+* Fields that hold a file or a folder have a 📂 button: the clips of the songs
+  and of intro/filler/outro (choosing a picture or a video also sets *Content*),
+  the media and log folders, `mpv.exe`, libmpv, ffmpeg and the clips for the
+  codec benchmark. The dialog is part of the panel (no Windows dialog can end
+  up on the stage screen) and opens in the folder the field points to. A file
+  inside the media folder is written relative to it; a file elsewhere is
+  written with its full path, and the show breaks if it is moved.
 * The show runs in its usual console window with the usual restart loop; the
   panel only watches it (through a status file the show writes every second)
   and controls it **over OSC on 127.0.0.1** — keep `osc.enabled: true`. Closing

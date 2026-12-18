@@ -121,3 +121,39 @@ def test_http_requires_the_token(tmp_path):
 
 def test_show_status_without_a_show(tmp_path):
     assert Panel(make_show(tmp_path)).show_status()["running"] in (False, True)
+
+
+def test_browse_lists_folders_first_and_filters_files(tmp_path):
+    from aethra.gui.server import _browse
+
+    make_show(tmp_path)
+    (tmp_path / "media" / "sub").mkdir()
+    r = _browse(tmp_path / "media", [".mp4"])
+    assert [e["name"] for e in r["entries"]] == ["sub", "01.mp4", "02 song.mp4"]
+    assert r["entries"][1]["size"] == 1 and r["roots"]
+    assert [e["name"] for e in _browse(tmp_path / "media", None, dirs_only=True)["entries"]] == ["sub"]
+    # A file opens its folder; a path that does not exist the nearest folder that does.
+    assert _browse(tmp_path / "media" / "01.mp4", None)["path"] == str((tmp_path / "media").resolve())
+    assert _browse(tmp_path / "media" / "gone" / "x.mp4", None)["path"] == str((tmp_path / "media").resolve())
+
+
+def test_browse_starts_in_the_base_folder(tmp_path):
+    panel = Panel(make_show(tmp_path))
+    media = str((tmp_path / "media").resolve())
+    assert panel.browse(SHOW, None, "media", None, False)["path"] == media
+    assert panel.browse(SHOW, "01.mp4", "media", None, False)["path"] == media
+    assert panel.browse(SHOW, "media", "show", None, True)["path"] == media
+    assert panel.browse(SHOW, None, "show", None, False)["path"] == str(tmp_path.resolve())
+
+
+def test_chosen_paths_are_written_relative_to_their_base(tmp_path):
+    panel = Panel(make_show(tmp_path))
+    (tmp_path / "media" / "sub").mkdir()
+    inside = tmp_path / "media" / "sub" / "a b.mp4"
+    outside = tmp_path / "elsewhere.mp4"
+    assert panel.relative(SHOW, [str(inside), str(outside)], "media") == ["sub/a b.mp4", str(outside.resolve())]
+    assert panel.relative(SHOW, [str(tmp_path / "media")], "show") == ["media"]
+    assert panel.relative(SHOW, [str(tmp_path)], "show") == ["."]
+    # A program next to the show file must not become a bare name (looked up on PATH).
+    assert panel.relative(SHOW, [str(tmp_path / "mpv.exe"), str(tmp_path / "mpv" / "mpv.exe")], "show", program=True) == ["./mpv.exe", "mpv/mpv.exe"]
+    assert panel.relative(SHOW, [str(outside)], "") == [str(outside.resolve())]
