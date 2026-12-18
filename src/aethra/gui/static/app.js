@@ -581,9 +581,11 @@ function pagePlaylist() {
       h("td", { class: "muted" }, i + 1),
       h("td", { style: { width: "80px" } }, text("id")),
       h("td", { style: { minWidth: "130px" } }, text("title", "title")),
-      h("td", { style: { minWidth: "210px" } }, h("span", { class: "row picker", style: { flexWrap: "nowrap" } }, fileIn,
+      // The clip details hang below the field without moving it: every field of the row stays on one line.
+      h("td", { style: { minWidth: "210px" } }, h("div", { class: "with-note" },
+        h("span", { class: "row picker", style: { flexWrap: "nowrap" } }, fileIn,
           pickButton(fileIn, { base: "media", suffixes: videoSuffixes(), title: `Choose the clip of ${c.id}`, after: () => render() })),
-        probe ? h("div", { class: "tiny muted" }, probe.pending ? "probing…" : probe.ok ? `${fmtTime(probe.duration)} · ${probe.width}×${probe.height} · ${probe.fps || "?"} fps · ${probe.codec || ""}` : h("span", { style: { color: "var(--bad)" } }, (probe.problems || []).join("; "))) : null),
+        probe ? clipNote(probe) : null)),
       h("td", { style: { width: "120px" } }, h("div", { class: "row", style: { flexWrap: "nowrap" } }, noteIn, noteLbl,
         h("button", { class: "ghost", title: "Learn: play the note now", onclick: () => learn(c) }, "🎹"))),
       h("td", { style: { width: "80px", minWidth: "72px" } }, num("offset", 0.01)),
@@ -615,7 +617,7 @@ function pagePlaylist() {
       h("button", { class: "primary", onclick: () => { cues.push({ id: nextId(cues), file: "" }); changed(true); } }, "+ Add song")),
     h("p", { class: "lead" }, "One row per song, in set order (GO and next/previous follow it). Drag rows to reorder. MIDI note numbers use C4 = 60 (REAPER's default)."),
     h("div", { class: "card wide", style: { overflowX: "auto" } },
-      h("table", {}, h("thead", {}, h("tr", {}, ["", "#", "ID", "Title", "File", "MIDI note", "Offset (s)", "At the end", "Transitions", ""].map((x) => h("th", {}, x)))), tbody),
+      h("table", { class: cues.some((c) => probes[c.file]) ? "roomy" : "" }, h("thead", {}, h("tr", {}, ["", "#", "ID", "Title", "File", "MIDI note", "Offset (s)", "At the end", "Transitions", ""].map((x) => h("th", {}, x)))), tbody),
       mediaDatalist()),
     unused.length ? h("div", { class: "card wide", style: { marginTop: "16px" } }, h("h2", {}, "Clips in the media folder not in the playlist"),
       h("div", { class: "row" }, unused.map((f) => h("button", { onclick: () => { cues.push({ id: nextId(cues), title: f.name.replace(/\.[^.]+$/, ""), file: f.name }); changed(true); } }, "+ " + f.name)))) : null);
@@ -662,6 +664,11 @@ function addCuesFromFiles() {
       toast(`${added} song${added === 1 ? "" : "s"} added` + (skipped ? `, ${skipped} already in the playlist` : "") + ". Check the titles and MIDI notes.", added ? "ok" : "");
       if (outside) toast(`${outside} file${outside === 1 ? " is" : "s are"} outside the media folder and stored with the full path: the show breaks if they move.`, "bad");
     } });
+}
+
+function clipNote(probe) {
+  const text = probe.pending ? "probing…" : probe.ok ? `${fmtTime(probe.duration)} · ${probe.width}×${probe.height} · ${probe.fps || "?"} fps · ${probe.codec || ""}` : (probe.problems || []).join("; ");
+  return h("div", { class: "note tiny muted", title: text, style: probe.pending || probe.ok ? {} : { color: "var(--bad)" } }, text);
 }
 
 function nextId(cues) {
