@@ -14,7 +14,7 @@ browser; `aethra gui --no-window` only prints the address.
 ## Pages
 
 The screenshots show a demo show (six songs, generated test clips) on a
-Windows computer with the projector as the second screen.
+Windows computer.
 
 ### Live
 
@@ -42,6 +42,8 @@ one go: tick the clips (also in several folders) and every file becomes a song,
 in name order (`2_…` before `10_…`), with a title taken from the file name and
 the next free MIDI note (from 36 = C2, skipping command notes). Files already
 in the playlist are left out. Check the titles and notes afterwards.
+
+![Choosing the clips of the songs](images/panel-file-dialog.png)
 
 ![Playlist](images/panel-playlist.png)
 
